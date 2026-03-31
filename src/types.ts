@@ -21,6 +21,7 @@ export interface UserProfile {
   twoFactorSecret?: string;
   region?: string;
   verificationStatus?: 'none' | 'pending' | 'approved' | 'rejected';
+  verificationDocs?: string[];
   createdAt: string;
   lastLogin: string;
 }
@@ -43,6 +44,7 @@ export interface Submission {
   taskId: string;
   workerId: string;
   content: string;
+  documentUrl?: string;
   status: 'pending' | 'approved' | 'rejected';
   payment?: number;
   createdAt: string;
@@ -53,6 +55,7 @@ export interface Withdrawal {
   userId: string;
   amount: number;
   method: string;
+  paymentMethod?: PaymentMethod;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
 }

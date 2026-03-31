@@ -17,6 +17,7 @@ export default function TaskMarketplace({ user }: TaskMarketplaceProps) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [submissionContent, setSubmissionContent] = useState('');
+  const [submissionDocUrl, setSubmissionDocUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [userRegion, setUserRegion] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,6 +94,7 @@ export default function TaskMarketplace({ user }: TaskMarketplaceProps) {
         workerId: user.uid,
         creatorId: selectedTask.creatorId, // Added for easier querying
         content: submissionContent,
+        documentUrl: submissionDocUrl,
         status: 'pending',
         payment: selectedTask.payment,
         createdAt: new Date().toISOString(),
@@ -101,6 +103,7 @@ export default function TaskMarketplace({ user }: TaskMarketplaceProps) {
       await logAuditAction(user.uid, 'TASK_SUBMITTED', `User submitted work for task: ${selectedTask.id}`);
       setSelectedTask(null);
       setSubmissionContent('');
+      setSubmissionDocUrl('');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'submissions');
     } finally {
@@ -336,6 +339,13 @@ export default function TaskMarketplace({ user }: TaskMarketplaceProps) {
                       onChange={e => setSubmissionContent(e.target.value)}
                       placeholder="Paste your work or links here..."
                       className="w-full px-4 py-3 bg-zinc-50 border border-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900 h-32"
+                    />
+                    <input 
+                      type="text"
+                      value={submissionDocUrl}
+                      onChange={e => setSubmissionDocUrl(e.target.value)}
+                      placeholder="Document URL (Optional)"
+                      className="w-full px-4 py-3 bg-zinc-50 border border-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900"
                     />
                     <button 
                       onClick={handleSubmitTask}

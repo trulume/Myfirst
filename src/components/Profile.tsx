@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { UserProfile } from '../types';
 import { db, auth, logAuditAction, handleFirestoreError, OperationType } from '../firebase';
-import { doc, updateDoc } from 'firebase/firestore';
-import { User, Shield, Key, Mail, Globe, UserCheck, Smartphone, AlertCircle, CheckCircle } from 'lucide-react';
+import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { User, Shield, Key, Mail, Globe, UserCheck, Smartphone, AlertCircle, CheckCircle, FileText, Plus, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSettings } from '../context/SettingsContext';
 
@@ -17,6 +18,7 @@ export default function Profile({ userProfile }: ProfileProps) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [show2FAModal, setShow2FAModal] = useState(false);
+  const [docUrl, setDocUrl] = useState('');
   const { settings } = useSettings();
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
@@ -40,7 +42,40 @@ export default function Profile({ userProfile }: ProfileProps) {
     }
   };
 
+  const handleAddDoc = async () => {
+    if (!docUrl) return;
+    setLoading(true);
+    try {
+      await updateDoc(doc(db, 'users', userProfile.uid), {
+        verificationDocs: arrayUnion(docUrl)
+      });
+      setDocUrl('');
+      setMessage({ type: 'success', text: 'Document added for verification!' });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userProfile.uid}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setLoading(true);
+    setMessage(null);
+    try {
+      await sendPasswordResetEmail(auth, userProfile.email);
+      setMessage({ type: 'success', text: 'Password reset email sent! Please check your inbox.' });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'auth/password-reset');
+      setMessage({ type: 'error', text: 'Failed to send reset email.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const requestVerification = async () => {
+    if (!userProfile.verificationDocs || userProfile.verificationDocs.length === 0) {
+      return setMessage({ type: 'error', text: 'Please upload at least one document for verification.' });
+    }
     setLoading(true);
     try {
       await updateDoc(doc(db, 'users', userProfile.uid), {
@@ -214,12 +249,67 @@ export default function Profile({ userProfile }: ProfileProps) {
                     <p className="text-sm text-zinc-500">Update your account password regularly</p>
                   </div>
                 </div>
-                <button className="px-6 py-2 bg-white border border-zinc-200 rounded-xl text-sm font-bold hover:bg-zinc-50 transition-all">
+                <button 
+                  onClick={handleChangePassword}
+                  disabled={loading}
+                  className="px-6 py-2 bg-white border border-zinc-200 rounded-xl text-sm font-bold hover:bg-zinc-50 transition-all disabled:opacity-50"
+                >
                   Change Password
                 </button>
               </div>
             </div>
           </motion.div>
+
+          {/* Verification Documents */}
+          {!userProfile.isVerified && (
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+              className="bg-white p-8 rounded-3xl shadow-xl shadow-zinc-200/50 border border-zinc-100"
+            >
+              <div className="flex items-center gap-3 mb-6">
+                <FileText className="w-6 h-6 text-zinc-900" />
+                <h2 className="text-xl font-bold">Verification Documents</h2>
+              </div>
+
+              <div className="space-y-6">
+                <div className="flex gap-3">
+                  <input 
+                    type="text" 
+                    value={docUrl}
+                    onChange={(e) => setDocUrl(e.target.value)}
+                    placeholder="Document URL (ID Card, Passport, etc.)"
+                    className="flex-1 px-4 py-3 bg-zinc-50 border border-zinc-100 rounded-xl focus:ring-2 focus:ring-zinc-900 outline-none"
+                  />
+                  <button 
+                    onClick={handleAddDoc}
+                    disabled={loading || !docUrl}
+                    className="px-6 py-3 bg-zinc-900 text-white rounded-xl font-bold hover:bg-zinc-800 transition-all disabled:opacity-50 flex items-center gap-2"
+                  >
+                    <Plus size={18} />
+                    Add
+                  </button>
+                </div>
+
+                {userProfile.verificationDocs && userProfile.verificationDocs.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {userProfile.verificationDocs.map((url, idx) => (
+                      <div key={idx} className="p-4 bg-zinc-50 rounded-2xl border border-zinc-100 flex items-center justify-between">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                          <FileText size={16} className="text-zinc-400 flex-shrink-0" />
+                          <span className="text-xs font-medium text-zinc-600 truncate">{url}</span>
+                        </div>
+                        <button className="text-zinc-400 hover:text-red-600 transition-colors">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
         </div>
 
         {/* Sidebar Info */}

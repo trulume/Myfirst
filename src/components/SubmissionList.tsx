@@ -107,6 +107,19 @@ export default function SubmissionList({ user, taskId }: SubmissionListProps) {
 
               <div className="p-4 bg-zinc-50 rounded-2xl border border-zinc-100 mb-6">
                 <p className="text-sm text-zinc-600 font-mono whitespace-pre-wrap">{s.content}</p>
+                {s.documentUrl && (
+                  <div className="mt-4 pt-4 border-t border-zinc-200">
+                    <a 
+                      href={s.documentUrl} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-xs font-bold text-blue-600 hover:text-blue-700"
+                    >
+                      <ExternalLink size={14} />
+                      View Attached Document
+                    </a>
+                  </div>
+                )}
               </div>
 
               {user.role === 'verified' && s.status === 'pending' && (

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { UserProfile, Withdrawal } from '../types';
+import { UserProfile, Withdrawal, PaymentMethod } from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { collection, query, where, onSnapshot, addDoc, doc, updateDoc, increment } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, doc, updateDoc, increment, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { motion } from 'motion/react';
-import { Wallet as WalletIcon, ArrowUpRight, ArrowDownLeft, Clock, CheckCircle, AlertCircle, Plus } from 'lucide-react';
+import { Wallet as WalletIcon, ArrowUpRight, ArrowDownLeft, Clock, CheckCircle, AlertCircle, Plus, CreditCard, Trash2, Globe } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useSettings } from '../context/SettingsContext';
 
@@ -18,6 +18,10 @@ export default function Wallet({ user }: WalletProps) {
   const [error, setError] = useState<string | null>(null);
   const [showDeposit, setShowDeposit] = useState(false);
   const [depositAmount, setDepositAmount] = useState('');
+  const [newPaymentMethod, setNewPaymentMethod] = useState<{ type: 'bank' | 'paypal' | 'wallet', details: string }>({
+    type: 'bank',
+    details: ''
+  });
   const { settings } = useSettings();
 
   useEffect(() => {
@@ -31,10 +35,40 @@ export default function Wallet({ user }: WalletProps) {
     return () => unsubscribe();
   }, [user.uid]);
 
+  const handleAddPaymentMethod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPaymentMethod.details) return;
+    setLoading(true);
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        paymentMethods: arrayUnion(newPaymentMethod)
+      });
+      setNewPaymentMethod({ type: 'bank', details: '' });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRemovePaymentMethod = async (method: PaymentMethod) => {
+    setLoading(true);
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        paymentMethods: arrayRemove(method)
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!settings.features.withdrawals) return setError('Withdrawals are currently disabled.');
+    if (!user.paymentMethods || user.paymentMethods.length === 0) return setError('Please add a payment method first.');
     const val = parseFloat(amount);
     if (isNaN(val) || val <= 0) return;
     if (val > user.walletBalance) return setError('Insufficient balance.');
@@ -46,9 +80,8 @@ export default function Wallet({ user }: WalletProps) {
         amount: val,
         status: 'pending',
         createdAt: new Date().toISOString(),
+        paymentMethod: user.paymentMethods[0], // Default to first for now
       });
-      // Balance is deducted when admin approves, or now? 
-      // Usually escrow/pending balance logic is better, but for simplicity:
       await updateDoc(doc(db, 'users', user.uid), {
         walletBalance: increment(-val)
       });
@@ -143,6 +176,68 @@ export default function Wallet({ user }: WalletProps) {
                 </button>
               </form>
             )}
+          </div>
+
+          {/* Payment Methods Section */}
+          <div className="bg-white rounded-3xl p-8 border border-zinc-100 shadow-xl shadow-zinc-200/50">
+            <div className="flex items-center gap-3 mb-6">
+              <CreditCard className="w-5 h-5 text-zinc-900" />
+              <h3 className="text-sm font-bold text-zinc-900 uppercase tracking-widest">Payment Methods</h3>
+            </div>
+
+            <div className="space-y-4">
+              {user.paymentMethods && user.paymentMethods.length > 0 ? (
+                <div className="space-y-3">
+                  {user.paymentMethods.map((method, idx) => (
+                    <div key={idx} className="p-4 bg-zinc-50 rounded-2xl border border-zinc-100 flex items-center justify-between group">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-white rounded-lg shadow-sm">
+                          {method.type === 'bank' ? <Globe size={16} /> : <CreditCard size={16} />}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-zinc-900 uppercase tracking-widest">{method.type}</p>
+                          <p className="text-xs text-zinc-500 truncate max-w-[120px]">{method.details}</p>
+                        </div>
+                      </div>
+                      <button 
+                        onClick={() => handleRemovePaymentMethod(method)}
+                        className="text-zinc-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400 text-center py-4 italic">No payment methods added.</p>
+              )}
+
+              <form onSubmit={handleAddPaymentMethod} className="pt-4 border-t border-zinc-100 space-y-3">
+                <select 
+                  value={newPaymentMethod.type}
+                  onChange={e => setNewPaymentMethod(prev => ({ ...prev, type: e.target.value as any }))}
+                  className="w-full px-4 py-2 bg-zinc-50 border border-zinc-100 rounded-xl text-xs font-bold focus:outline-none"
+                >
+                  <option value="bank">Bank Transfer</option>
+                  <option value="paypal">PayPal</option>
+                  <option value="wallet">Crypto Wallet</option>
+                </select>
+                <input 
+                  type="text"
+                  value={newPaymentMethod.details}
+                  onChange={e => setNewPaymentMethod(prev => ({ ...prev, details: e.target.value }))}
+                  placeholder="Enter details (e.g. Account #)"
+                  className="w-full px-4 py-2 bg-zinc-50 border border-zinc-100 rounded-xl text-xs focus:outline-none"
+                />
+                <button 
+                  type="submit"
+                  disabled={loading || !newPaymentMethod.details}
+                  className="w-full py-2 bg-zinc-100 text-zinc-900 rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-zinc-200 transition-all disabled:opacity-50"
+                >
+                  Add Method
+                </button>
+              </form>
+            </div>
           </div>
         </div>
 

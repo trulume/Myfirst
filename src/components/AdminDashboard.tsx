@@ -280,6 +280,22 @@ export default function AdminDashboard({ user: adminUser, onImpersonate }: Admin
                         <p className="font-bold text-zinc-900">{user.displayName || 'Anonymous'}</p>
                         <p className="text-xs text-zinc-500">{user.email}</p>
                         <p className="text-[10px] font-bold text-zinc-400 uppercase mt-1">Requested {formatDistanceToNow(new Date(user.createdAt), { addSuffix: true })}</p>
+                        {user.verificationDocs && user.verificationDocs.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {user.verificationDocs.map((doc, idx) => (
+                              <a 
+                                key={idx} 
+                                href={doc} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="px-2 py-1 bg-white border border-zinc-200 rounded-lg text-[10px] font-bold text-zinc-600 hover:bg-zinc-100 transition-colors flex items-center gap-1"
+                              >
+                                <Eye size={10} />
+                                Doc {idx + 1}
+                              </a>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -366,7 +382,12 @@ export default function AdminDashboard({ user: adminUser, onImpersonate }: Admin
               {withdrawals.map((w) => (
                 <tr key={w.id} className="hover:bg-zinc-50 transition-colors">
                   <td className="px-6 py-4 text-xs text-zinc-500">{w.userId.slice(0, 8)}...</td>
-                  <td className="px-6 py-4 text-sm font-bold">${w.amount.toFixed(2)}</td>
+                  <td className="px-6 py-4">
+                    <p className="text-sm font-bold text-zinc-900">${w.amount.toFixed(2)}</p>
+                    {w.paymentMethod && (
+                      <p className="text-[10px] text-zinc-400 uppercase tracking-widest">{w.paymentMethod.type}: {w.paymentMethod.details}</p>
+                    )}
+                  </td>
                   <td className="px-6 py-4">
                     <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${
                       w.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
