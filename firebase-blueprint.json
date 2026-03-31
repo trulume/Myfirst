@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with advanced security and role information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "verified", "admin", "superadmin"] },
+        "isVerified": { "type": "boolean" },
+        "isBlocked": { "type": "boolean" },
+        "walletBalance": { "type": "number" },
+        "paymentMethods": { "type": "array", "items": { "type": "object" } },
+        "referralCode": { "type": "string" },
+        "referredBy": { "type": "string" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "region": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["none", "pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLogin": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "isVerified", "walletBalance", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "System audit logs for security tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "ip": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "action", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Task details posted by verified users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "instructions": { "type": "string" },
+        "payment": { "type": "number" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "active", "completed", "removed"] },
+        "regionRestriction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "creatorId", "title", "description", "payment", "deadline", "status", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Task submission by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "taskId": { "type": "string" },
+        "workerId": { "type": "string" },
+        "content": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "workerId", "content", "status", "createdAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Withdrawal request from a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "amount", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "System notification for a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "message", "read", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global platform configuration and feature toggles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "features": { "type": "object" },
+        "general": { "type": "object" },
+        "security": { "type": "object" },
+        "payments": { "type": "object" },
+        "ads": { "type": "object" },
+        "notifications": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "features", "general", "security", "payments", "ads", "notifications", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "User", "description": "User profiles." },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Security audit logs." },
+    "/tasks/{taskId}": { "schema": "Task", "description": "Marketplace tasks." },
+    "/submissions/{submissionId}": { "schema": "Submission", "description": "Worker submissions." },
+    "/withdrawals/{withdrawalId}": { "schema": "Withdrawal", "description": "Withdrawal requests." },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "User notifications." },
+    "/settings/{id}": { "schema": "PlatformSettings", "description": "Global settings." }
+  }
+}

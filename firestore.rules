@@ -1,0 +1,157 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data : { role: 'user', isBlocked: false };
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && 
+        (request.auth.token.email == 'muhammadawan2199@gmail.com' ||
+         request.auth.token.email == 'muhammadawan2198@gmail.com' ||
+         getUserData().role == 'superadmin');
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (getUserData().role == 'admin' || isSuperAdmin());
+    }
+
+    function isVerified() {
+      return isAuthenticated() && (getUserData().role == 'verified' || isAdmin());
+    }
+
+    function getSettings() {
+      let path = /databases/$(database)/documents/settings/global;
+      return exists(path) ? get(path).data : {
+        features: { 
+          registration: true, 
+          login: true, 
+          taskPosting: true, 
+          taskSubmissions: true, 
+          withdrawals: true, 
+          deposits: true, 
+          referralSystem: true, 
+          adsSystem: true, 
+          profileEditing: true 
+        },
+        general: { maintenanceMode: false }
+      };
+    }
+
+    function isMaintenanceMode() {
+      return getSettings().general.maintenanceMode == true && !isAdmin();
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isNotBlocked() {
+      return isAuthenticated() && getUserData().isBlocked == false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      
+      allow create: if isAuthenticated() && isOwner(userId) && (
+        // Super Admin emails can always register
+        ((request.auth.token.email == 'muhammadawan2199@gmail.com' || request.auth.token.email == 'muhammadawan2198@gmail.com') &&
+         request.resource.data.role == 'superadmin' && 
+         request.resource.data.isVerified == true) ||
+        // Otherwise check registration setting and default fields
+        (getSettings().features.registration == true &&
+         request.resource.data.role == 'user' && 
+         request.resource.data.isVerified == false &&
+         request.resource.data.isBlocked == false &&
+         request.resource.data.walletBalance == 0)
+      );
+
+      allow update: if isAuthenticated() && (
+        // Super Admin emails can always update their own profile (to allow promotion)
+        (isOwner(userId) && (request.auth.token.email == 'muhammadawan2199@gmail.com' || request.auth.token.email == 'muhammadawan2198@gmail.com')) ||
+        // Otherwise check maintenance mode and other roles
+        (!isMaintenanceMode() && (
+          isSuperAdmin() ||
+          // User can always update their lastLogin
+          (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLogin'])) ||
+          // User can update their own profile (limited fields)
+          (isOwner(userId) && isNotBlocked() && getSettings().features.profileEditing == true &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'paymentMethods', 'twoFactorEnabled', 'twoFactorSecret', 'lastLogin', 'region', 'verificationStatus'])) ||
+          // Admin can update users/verified but NOT other admins/superadmins
+          (isAdmin() && resource.data.role in ['user', 'verified'] && 
+           request.resource.data.role in ['user', 'verified', 'admin'] &&
+           request.resource.data.diff(resource.data).affectedKeys().hasAny(['isVerified', 'role', 'isBlocked', 'verificationStatus']))
+        ))
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isAuthenticated() && !isMaintenanceMode();
+      allow create: if isVerified() && isNotBlocked() && !isMaintenanceMode() &&
+        getSettings().features.taskPosting == true &&
+        request.resource.data.creatorId == request.auth.uid &&
+        request.resource.data.status == 'active';
+      allow update: if isAuthenticated() && !isMaintenanceMode() && (
+        isOwner(resource.data.creatorId) || isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if isAuthenticated() && !isMaintenanceMode() && (
+        isOwner(resource.data.workerId) || 
+        isOwner(get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.creatorId) ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && isNotBlocked() && !isMaintenanceMode() &&
+        getSettings().features.taskSubmissions == true &&
+        request.resource.data.workerId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update: if isAuthenticated() && !isMaintenanceMode() && (
+        isOwner(get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.creatorId) ||
+        isAdmin()
+      );
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if isAuthenticated() && !isMaintenanceMode() && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if isAuthenticated() && isNotBlocked() && !isMaintenanceMode() &&
+        getSettings().features.withdrawals == true &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && isOwner(resource.data.userId) && !isMaintenanceMode();
+      allow create: if isAdmin();
+      allow update: if isAuthenticated() && isOwner(resource.data.userId) && !isMaintenanceMode() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAuthenticated() && isOwner(resource.data.userId) && !isMaintenanceMode();
+    }
+
+    match /settings/{id} {
+      allow read: if true; // Public read for site branding and maintenance mode check
+      allow write: if isSuperAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated(); // System/User can log actions
+    }
+  }
+}
